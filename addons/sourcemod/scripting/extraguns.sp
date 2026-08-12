@@ -56,7 +56,7 @@ public void OnPluginEnd()
     CloseGunSlotTrie();
 }
 
-public void CvarChange(ConVar cvar, const char[] oldValue, const char[] newValue)       // 已检查 2025-01-19
+public void CvarChange(ConVar cvar, const char[] oldValue, const char[] newValue)
 {
     if (cvar == cvarIsEnabled)
     {
@@ -83,6 +83,9 @@ public void OnMapStart()
 {
     for (int client = 1; client <= MaxClients; client++)
     {
+        if (IsClientInGame(client))
+            OnClientPutInServer(client);    // 补挂 SDKHooks（sm plugins reload 时已在服的玩家）
+
         SlotStatus[client][Primary] = 0;
         SlotStatus[client][Secondary] = 0;
         SlotStatus[client][ExtraPrimary] = 0;

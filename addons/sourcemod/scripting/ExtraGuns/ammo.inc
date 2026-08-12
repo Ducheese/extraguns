@@ -60,7 +60,7 @@ void ExtraBuyAmmo1(int client)
     int multiplier = 1;
 
     if (SlotStatus[client][Primary])
-        ammotype1 = GetEntProp(SlotStatus[client][Primary], Prop_Data, "m_iPrimaryAmmoType");         // 漏了购买区识别
+        ammotype1 = GetEntProp(SlotStatus[client][Primary], Prop_Data, "m_iPrimaryAmmoType");
     if (SlotStatus[client][ExtraPrimary])
         ammotype2 = GetEntProp(SlotStatus[client][ExtraPrimary], Prop_Data, "m_iPrimaryAmmoType");
     if (ammotype1 == ammotype2 && ammotype1 != -1 && ammotype2 != -1)
@@ -86,7 +86,7 @@ void ExtraBuyAmmo2(int client)
     int multiplier = 1;
 
     if (SlotStatus[client][Secondary])
-        ammotype1 = GetEntProp(SlotStatus[client][Secondary], Prop_Data, "m_iPrimaryAmmoType");         // 漏了购买区识别
+        ammotype1 = GetEntProp(SlotStatus[client][Secondary], Prop_Data, "m_iPrimaryAmmoType");
     if (SlotStatus[client][ExtraSecondary])
         ammotype2 = GetEntProp(SlotStatus[client][ExtraSecondary], Prop_Data, "m_iPrimaryAmmoType");
     if (ammotype1 == ammotype2 && ammotype1 != -1 && ammotype2 != -1)

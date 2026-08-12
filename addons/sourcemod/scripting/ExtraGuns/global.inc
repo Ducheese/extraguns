@@ -28,38 +28,32 @@
 
 enum GunSlots
 {
-    Primary,
-    Secondary,
-    ExtraPrimary,
-    ExtraSecondary
+    Primary = 0,        // 主武器主槽
+    Secondary = 1,      // 副武器主槽
+    ExtraPrimary = 2,   // 主武器扩展槽
+    ExtraSecondary = 3  // 副武器扩展槽
 }
 
-int WeaponsCount = 0;
-
-int SlotStatus[MAXPLAYERS+1][GunSlots];
-bool BlockDrop[MAXPLAYERS+1] = {false};
+int WeaponsCount = 0;                   // 配置解析计数（weaponlist.inc 使用）
+int SlotStatus[MAXPLAYERS+1][GunSlots]; // 玩家各槽位当前武器实体索引
+bool BlockDrop[MAXPLAYERS+1] = {false}; // 强制双持时拦下一次引擎丢枪
 
 ConVar cvarIsEnabled;
 ConVar cvarInterval;
 
-Handle GunSlotTrie;
+Handle GunSlotTrie = INVALID_HANDLE;    // weapon_xxx → 1(主)/2(副)
 
-Handle TimerTask[MAXPLAYERS+1] = {INVALID_HANDLE};
-Handle TimerTask2[MAXPLAYERS+1] = {INVALID_HANDLE};
+Handle TimerTask[MAXPLAYERS+1] = {INVALID_HANDLE};   // 主武器双击计时
+Handle TimerTask2[MAXPLAYERS+1] = {INVALID_HANDLE};  // 副武器双击计时
 
-// ---- DHook 弹药修复（CCSPlayer::Weapon_Equip，备弹"跟枪走"bug） ----
-// g_iExtraAmmoOff：GameConfGetOffset 按平台键自动选择 windows/windows64
-int g_iExtraAmmoOff;
-Handle g_hWeaponEquip;
-// Pre 阶段记录，Post 恢复（同帧，无并发）
-int g_iPreClient;
-int g_iPreOldRef;
-int g_iPreAmmoType;
-int g_iPreSnapshot;
-
-//========================================================================================
-// STOCK
-//========================================================================================
+// DHook 备弹修复（detours.inc 使用）
+int g_iExtraAmmoOff;        // m_iExtraPrimaryAmmo 偏移（gamedata ExtraAmmo）
+Handle g_hWeaponEquip = INVALID_HANDLE;
+int g_iPreClient;           // Pre 快照玩家（Post 校验用）
+int g_iPreCount;            // Pre 快照条数
+int g_iPreRef[8];           // 快照武器 EntRef
+int g_iPreAmmoType[8];      // 快照武器弹种
+int g_iPrePool[8];          // 快照时玩家该弹种池值
 
 stock bool IsValidClient(int client, bool bAlive = false)
 {
@@ -68,5 +62,5 @@ stock bool IsValidClient(int client, bool bAlive = false)
 
 stock int IsClientInBuyZone(int client)
 {
-	return GetEntProp(client, Prop_Send, "m_bInBuyZone");
+    return GetEntProp(client, Prop_Send, "m_bInBuyZone");
 }

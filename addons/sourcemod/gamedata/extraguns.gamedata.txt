@@ -13,11 +13,6 @@
 		}
 		"Offsets"
 		{
-			"IsWin64"
-			{
-				"windows"	"0"
-				"windows64"	"1"
-			}
 			"ExtraAmmo"
 			{
 				"windows"	"1392"
