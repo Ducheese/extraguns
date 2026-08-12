@@ -6,13 +6,6 @@
 int g_iExtraAmmoOff;        // m_iExtraPrimaryAmmo 偏移
 Handle g_hWeaponEquip = INVALID_HANDLE;
 
-// DHook
-int g_iPreClient;           // Pre 快照玩家（Post 校验用）
-int g_iPreCount;            // Pre 快照条数
-int g_iPreRef[8];           // 快照武器 EntRef
-int g_iPreAmmoType[8];      // 快照武器弹种
-int g_iPrePool[8];          // 快照时玩家该弹种池值
-
 //========================================================================================
 // 地址准备
 //========================================================================================
@@ -31,9 +24,7 @@ void PrepAmmoFixDetour()
     DHookSetFromConf(g_hWeaponEquip, gc, SDKConf_Signature, "Weapon_Equip");
     DHookAddParam(g_hWeaponEquip, HookParamType_CBaseEntity);
 
-    if (!DHookEnableDetour(g_hWeaponEquip, false, OnWeaponEquip_Pre))          // 
-        SetFailState("[Extra Guns] Failed to enable Weapon_Equip pre detour");
-    if (!DHookEnableDetour(g_hWeaponEquip, true, OnWeaponEquip_Post))          // 
+    if (!DHookEnableDetour(g_hWeaponEquip, true, OnWeaponEquip_Post))
         SetFailState("[Extra Guns] Failed to enable Weapon_Equip post detour");
 
     delete gc;
@@ -43,7 +34,6 @@ void DisableAmmoFixDetour()
 {
     if (g_hWeaponEquip == INVALID_HANDLE)
         return;
-    DHookDisableDetour(g_hWeaponEquip, false, OnWeaponEquip_Pre);
     DHookDisableDetour(g_hWeaponEquip, true, OnWeaponEquip_Post);
     delete g_hWeaponEquip;
     g_hWeaponEquip = INVALID_HANDLE;
@@ -88,19 +78,24 @@ void DisableAmmoFixDetour()
 // 所以检查必然看不到新枪，bAmmoTypeInUse 永远是 false → 玩家全部备弹被塞进旧枪带走。同弹种捡第二把枪，两把枪的备弹全没。
 //========================================================================================
 
-// Pre：在引擎动手破坏之前，把"破坏前的现场"拍下来
-public MRESReturn OnWeaponEquip_Pre(int client, Handle hReturn, Handle hParams)
+// Post：Weapon_Equip 执行完毕（转移已发生、新枪已入列表）。
+// 对玩家列表里"隐藏弹 > 0"的枪统一处理：池 = 隐藏弹 + 清枪藏弹。
+// 隐藏弹 > 0 的来源只有两类：
+//   ① 被 BlockDrop 拦截的旧枪（枪没真掉但转移照常执行，藏弹 = 被转走的玩家原池）
+//      转移是全量（3126 塞全部备弹）→ 池 = 隐藏弹 = 恢复玩家备弹
+//   ② 强制双持捡起的新枪：BumpWeapon 的"藏弹进池"因枪已有主而短路，藏弹仍在枪里
+//      引擎 BumpWeapon 本就会做 SetAmmoCount(枪藏弹)（6112）→ 池 = 隐藏弹 = 补做
+// 正常持有的枪隐藏弹恒为 0（BumpWeapon 已清）→ 跳过；真掉的枪不在列表 → 跳过（备弹跟枪走是原版行为）。
+// 回调不读取 hParams（不用 DHookGetParam），一切从实体状态推断。
+public MRESReturn OnWeaponEquip_Post(int client, Handle hReturn, Handle hParams)
 {
     if (!IsValidClient(client))
         return MRES_Ignored;
 
-    g_iPreClient = client;
-    g_iPreCount = 0;
-
     for (int i = 0; i < 48; i++)
     {
         int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
-        if (w <= 0 || !IsValidEntity(w) || g_iPreCount >= 8)
+        if (w <= 0 || !IsValidEntity(w))
             continue;
 
         char wcls[32];
@@ -111,62 +106,15 @@ public MRESReturn OnWeaponEquip_Pre(int client, Handle hReturn, Handle hParams)
         if (!GetTrieValue(GunSlotTrie, wcls, slot))
             continue;
 
-        int ammoType = GetEntProp(w, Prop_Data, "m_iPrimaryAmmoType");
-        g_iPreRef[g_iPreCount] = EntIndexToEntRef(w);
-        g_iPreAmmoType[g_iPreCount] = ammoType;
-        g_iPrePool[g_iPreCount] = GetEntProp(client, Prop_Data, "m_iAmmo", 4, ammoType);
-        PrintToServer("[EG] PRE client=%d wep=%s slot=%d ammoType=%d pool=%d",
-            client, wcls, slot, ammoType, g_iPrePool[g_iPreCount]);
-        g_iPreCount++;
-    }
-    PrintToServer("[EG] PRE done client=%d count=%d", client, g_iPreCount);
-    return MRES_Ignored;
-}
-
-// Post：对比快照进行后处理
-public MRESReturn OnWeaponEquip_Post(int client, Handle hReturn, Handle hParams)
-{
-    if (!IsValidClient(client) || client != g_iPreClient)
-        return MRES_Ignored;
-
-    for (int i = 0; i < g_iPreCount; i++)
-    {
-        int ent = EntRefToEntIndex(g_iPreRef[i]);
-        if (ent <= 0 || !IsValidEntity(ent))
-            continue;
-
-        char wcls[32];
-        GetEntityClassname(ent, wcls, sizeof(wcls));
-        if (strncmp(wcls, "weapon_", 7) != 0)   // 索引被复用成别的实体
-            continue;
-
-        // 还在玩家列表？（被 BlockDrop 拦截 = 枪没真掉）
-        bool inList = false;
-        for (int j = 0; j < 48; j++)
-        {
-            if (GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", j) == ent)
-            {
-                inList = true;
-                break;
-            }
-        }
-        if (!inList)
-        {
-            PrintToServer("[EG] POST client=%d wep=%s NOT in list (real drop, skip)", client, wcls);
-            continue;   // 真掉了 → 原版行为（备弹跟枪走，队友可捡到），不干预
-        }
-
-        // 在列表：装备中的枪隐藏弹恒为 0，> 0 即转移错执行 → 恢复
-        int hidden = GetEntData(ent, g_iExtraAmmoOff, 4);
+        int hidden = GetEntData(w, g_iExtraAmmoOff, 4);
         if (hidden > 0)
         {
-            PrintToServer("[EG] POST client=%d wep=%s hidden=%d -> restore pool=%d ammoType=%d",
-                client, wcls, hidden, g_iPrePool[i], g_iPreAmmoType[i]);
-            SetEntProp(client, Prop_Data, "m_iAmmo", g_iPrePool[i], 4, g_iPreAmmoType[i]);
-            SetEntData(ent, g_iExtraAmmoOff, 0, 4, true);
+            int ammoType = GetEntProp(w, Prop_Data, "m_iPrimaryAmmoType");
+            if (ammoType <= 0)
+                continue;
+            SetEntProp(client, Prop_Data, "m_iAmmo", hidden, 4, ammoType);
+            SetEntData(w, g_iExtraAmmoOff, 0, 4, true);
         }
-        else
-            PrintToServer("[EG] POST client=%d wep=%s in list but hidden=0 (no restore)", client, wcls);
     }
     return MRES_Ignored;
 }

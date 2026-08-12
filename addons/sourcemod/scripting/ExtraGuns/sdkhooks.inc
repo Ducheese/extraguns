@@ -10,6 +10,7 @@ public void Event_PlayerDeath(Handle event, const char[] menu, bool dontBroadcas
     SlotStatus[client][Secondary] = 0;
     SlotStatus[client][ExtraPrimary] = 0;
     SlotStatus[client][ExtraSecondary] = 0;
+    BlockDrop[client] = false;
 }
 
 //========================================================================================
@@ -94,7 +95,8 @@ public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武
         {
             if (GetConVarInt(cvarIsEnabled) & 1)    // 主武器有扩展，或者双扩展
             {
-                if (!SlotStatus[client][Primary] || !SlotStatus[client][ExtraPrimary])
+                // 恰好一把主武器 → 强制双持；全空放行原版；两把也放行
+                if ((SlotStatus[client][Primary] != 0) != (SlotStatus[client][ExtraPrimary] != 0))
                 {
                     BlockDrop[client] = true;
                     EquipPlayerWeapon(client, weapon);    // 强制装备函数
@@ -106,7 +108,8 @@ public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武
         {
             if (GetConVarInt(cvarIsEnabled) > 1)    // 只有副武器有扩展
             {
-                if (!SlotStatus[client][Secondary] || !SlotStatus[client][ExtraSecondary])
+                // 恰好一把副武器 → 强制双持；全空放行原版；两把也放行
+                if ((SlotStatus[client][Secondary] != 0) != (SlotStatus[client][ExtraSecondary] != 0))
                 {
                     BlockDrop[client] = true;
                     EquipPlayerWeapon(client, weapon);
