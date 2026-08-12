@@ -15,6 +15,7 @@
 #include "ExtraGuns/helper"        // 工具函数
 #include "ExtraGuns/sdkhooks"      // 钩子（核心逻辑，能捡起第二把武器、且不会丢第一把武器）
 #include "ExtraGuns/listener"      // 监听玩家行为（交互改善）
+#include "ExtraGuns/buyammo"       // 买弹（SDKCall 引擎一夹语义）
 #include "ExtraGuns/detours"       // 源码级拦截（修复备弹丢失问题）
 
 //========================================================================================
@@ -42,14 +43,19 @@ public void OnPluginStart()
     AddCommandListener(Command_Slot1, "slot1");
     AddCommandListener(Command_Slot2, "slot2");
 
+    AddCommandListener(Command_BuyAmmo1, "buyammo1");
+    AddCommandListener(Command_BuyAmmo2, "buyammo2");
+
     SetGunSlotTrie();
     PrepAmmoFixDetour();
+    PrepAmmoSDKCalls();
 }
 
 public void OnPluginEnd()
 {
     CloseGunSlotTrie();
     DisableAmmoFixDetour();
+    CloseAmmoSDKCalls();
 }
 
 public void CvarChange(ConVar cvar, const char[] oldValue, const char[] newValue)
