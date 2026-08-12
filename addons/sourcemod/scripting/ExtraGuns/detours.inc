@@ -1,33 +1,27 @@
-#if defined _extraguns_detours_included
-#endinput
-#endif
-#define _extraguns_detours_included
+//========================================================================================
+// DHook CCSPlayer::Weapon_Equip 修复双持导致的备弹消失
+//========================================================================================
+
+// Gamedata
+int g_iExtraAmmoOff;        // m_iExtraPrimaryAmmo 偏移
+Handle g_hWeaponEquip = INVALID_HANDLE;
+
+// DHook
+int g_iPreClient;           // Pre 快照玩家（Post 校验用）
+int g_iPreCount;            // Pre 快照条数
+int g_iPreRef[8];           // 快照武器 EntRef
+int g_iPreAmmoType[8];      // 快照武器弹种
+int g_iPrePool[8];          // 快照时玩家该弹种池值
 
 //========================================================================================
-// 备弹修复：DHook CCSPlayer::Weapon_Equip，修复强制双持导致的备弹消失
-//
-// 引擎事实（czero 实证）：
-// - Weapon_Equip（cs_player.cpp:5971）体内先 CSWeaponDrop(旧枪)（5984）→ 备弹转移
-//   （3101-3130：被丢枪弹种在列表里除旧枪外无人用 → SetExtraAmmoCount(池值) 塞旧枪
-//   + SetAmmoCount(0) 清玩家池）→ 基类入武器列表
-// - BumpWeapon 拾取（6111-6124）：新枪隐藏弹清零转进玩家池 → 装备中的枪隐藏弹恒为 0
-//   （除非转移刚写入）
-// - bug：强制双持时 BlockDrop 拦下丢枪（旧枪留在列表）但转移照常执行 → 备弹被转进
-//   旧枪实体、玩家池清零 = 备弹消失
-//
-// 修复：detour Pre 快照所有槽位武器（EntRef/弹种/池值）；Post 时对每条快照——
-//   旧枪已不在列表   → 真掉了 → 转移是原版行为（备弹跟枪走）→ 不干预
-//   旧枪在列表       → 被 BlockDrop 拦截 → 若隐藏弹 > 0（= 转移错执行）→
-//                      恢复玩家池值 + 清旧枪隐藏备弹
-//
-// 回调不读取 hParams（不用 DHookGetParam），一切从实体状态推断。
+// 地址准备
 //========================================================================================
 
 void PrepAmmoFixDetour()
 {
-    Handle gc = LoadGameConfigFile("extraguns.gamedata");
+    Handle gc = LoadGameConfigFile(GAMEDATA);
     if (gc == INVALID_HANDLE)
-        SetFailState("[Extra Guns] Failed to load extraguns.gamedata");
+        SetFailState("[Extra Guns] Failed to load gamedata for extraguns");
 
     g_iExtraAmmoOff = GameConfGetOffset(gc, "ExtraAmmo");
     if (g_iExtraAmmoOff == -1)
@@ -37,12 +31,10 @@ void PrepAmmoFixDetour()
     DHookSetFromConf(g_hWeaponEquip, gc, SDKConf_Signature, "Weapon_Equip");
     DHookAddParam(g_hWeaponEquip, HookParamType_CBaseEntity);
 
-    if (!DHookEnableDetour(g_hWeaponEquip, false, OnWeaponEquip_Pre))
+    if (!DHookEnableDetour(g_hWeaponEquip, false, OnWeaponEquip_Pre))          // 
         SetFailState("[Extra Guns] Failed to enable Weapon_Equip pre detour");
-    if (!DHookEnableDetour(g_hWeaponEquip, true, OnWeaponEquip_Post))
+    if (!DHookEnableDetour(g_hWeaponEquip, true, OnWeaponEquip_Post))          // 
         SetFailState("[Extra Guns] Failed to enable Weapon_Equip post detour");
-
-    PrintToServer("[EG] detour enabled, ExtraAmmoOff=%d", g_iExtraAmmoOff);
 
     delete gc;
 }
@@ -57,8 +49,46 @@ void DisableAmmoFixDetour()
     g_hWeaponEquip = INVALID_HANDLE;
 }
 
-// Pre：Weapon_Equip 入口（CSWeaponDrop 尚未执行，旧枪还在列表、新枪未入列表）
-// 快照玩家全部槽位武器（trie 查槽位）的 EntRef/弹种/池值
+//========================================================================================
+// 拦截修改
+//
+// Weapon_Equip(新枪) 第 5971 行——捡枪/换枪都汇聚到这里：
+//
+// void CCSPlayer::Weapon_Equip( CBaseCombatWeapon *pWeapon )          // :5971
+// {
+//     if ( pCSWeapon->GetSlot() == 步枪 || 手枪 || 刀 )                // :5977
+//     {
+//         CBaseCombatWeapon *pDropWeapon = Weapon_GetSlot( 同槽 );    // :5981 找同槽旧枪
+//         if ( pDropWeapon )
+//             CSWeaponDrop( pDropWeapon, false, true );               // :5984 ★ 丢旧枪
+//     }
+//     ...
+//     pCSWeapon->SetOwnerEntity( this );                              // :5999 ★★ 新枪入列表
+//     BaseClass::Weapon_Equip( pWeapon );                             // :6002 装备完成
+// }
+//
+// 注意 5984 和 5999 的顺序：先丢旧枪、后挂新枪。
+//
+// CSWeaponDrop(旧枪) 第 3059 行——丢枪时转移备弹：
+//
+// int iAmmoIndex = pCSWeapon->GetPrimaryAmmoType();                   // :3101 旧枪的弹种
+// bool bAmmoTypeInUse = false;
+// for ( i=0; i<MAX_WEAPONS; ++i )                                     // :3110 遍历玩家武器
+//     if ( 其他武器 && 其他武器弹种 == iAmmoIndex )
+//         bAmmoTypeInUse = true;                                      // :3115 有同弹种就不转移
+//
+// if ( !bAmmoTypeInUse )                                              // :3121 ★ 判定
+// {
+//     int iAmmoToDrop = GetAmmoCount( iAmmoIndex );                   // :3123 读玩家池
+//     pCSWeapon->SetExtraAmmoCount( iAmmoToDrop );                    // :3126 塞进旧枪隐藏属性
+//     SetAmmoCount( 0, iAmmoIndex );                                  // :3129 清零玩家池
+// }
+//
+// bug 的根源就在时序：3110 行遍历玩家武器列表检查"有没有同弹种"时，新枪还没执行 5999 行的入列表
+// 所以检查必然看不到新枪，bAmmoTypeInUse 永远是 false → 玩家全部备弹被塞进旧枪带走。同弹种捡第二把枪，两把枪的备弹全没。
+//========================================================================================
+
+// Pre：在引擎动手破坏之前，把"破坏前的现场"拍下来
 public MRESReturn OnWeaponEquip_Pre(int client, Handle hReturn, Handle hParams)
 {
     if (!IsValidClient(client))
@@ -93,7 +123,7 @@ public MRESReturn OnWeaponEquip_Pre(int client, Handle hReturn, Handle hParams)
     return MRES_Ignored;
 }
 
-// Post：新枪已入列表、转移已发生。恢复被 BlockDrop 拦截的旧枪备弹
+// Post：对比快照进行后处理
 public MRESReturn OnWeaponEquip_Post(int client, Handle hReturn, Handle hParams)
 {
     if (!IsValidClient(client) || client != g_iPreClient)

@@ -1,5 +1,4 @@
 //========================================================================================
-// Extra Guns —— 双主武器/双副武器系统
 //========================================================================================
 
 #pragma semicolon 1
@@ -12,11 +11,11 @@
 #include <dhooks>
 
 #include "ExtraGuns/global"        // 全局定义与变量
-#include "ExtraGuns/weaponlist"    // 武器名单（trie + 配置文件）
-#include "ExtraGuns/ammo"          // 弹药购买
-#include "ExtraGuns/slots"         // 槽位与双击切换
-#include "ExtraGuns/sdkhooks"      // SDKHooks 跟踪
-#include "ExtraGuns/detours"       // 拦截引擎逻辑（备弹跟枪走修复）
+#include "ExtraGuns/gunslottrie"   // GunSlotTrie 决定
+#include "ExtraGuns/helper"        // 工具函数
+#include "ExtraGuns/sdkhooks"      // 钩子（核心逻辑，能捡起第二把武器、且不会丢第一把武器）
+#include "ExtraGuns/listener"      // 监听玩家行为（交互改善）
+#include "ExtraGuns/detours"       // 源码级拦截（修复备弹丢失问题）
 
 //========================================================================================
 //========================================================================================
@@ -40,9 +39,6 @@ public void OnPluginStart()
 
     HookEvent("player_death", Event_PlayerDeath);
 
-    AddCommandListener(Command_BuyAmmo1, "buyammo1");      // 句号（购买primammo和secammo在CS_OnBuyCommand中处理）
-    AddCommandListener(Command_BuyAmmo2, "buyammo2");      // 逗号
-
     AddCommandListener(Command_Slot1, "slot1");
     AddCommandListener(Command_Slot2, "slot2");
 
@@ -52,8 +48,8 @@ public void OnPluginStart()
 
 public void OnPluginEnd()
 {
-    DisableAmmoFixDetour();
     CloseGunSlotTrie();
+    DisableAmmoFixDetour();
 }
 
 public void CvarChange(ConVar cvar, const char[] oldValue, const char[] newValue)
@@ -83,9 +79,6 @@ public void OnMapStart()
 {
     for (int client = 1; client <= MaxClients; client++)
     {
-        if (IsClientInGame(client))
-            OnClientPutInServer(client);    // 补挂 SDKHooks（sm plugins reload 时已在服的玩家）
-
         SlotStatus[client][Primary] = 0;
         SlotStatus[client][Secondary] = 0;
         SlotStatus[client][ExtraPrimary] = 0;

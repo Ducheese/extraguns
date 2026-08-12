@@ -1,13 +1,6 @@
 //========================================================================================
-// SDKHooks 跟踪：装备/拾取/丢弃时维护槽位数组
+// EVENT HOOK
 //========================================================================================
-
-public void OnClientPutInServer(int client)
-{
-    SDKHook(client, SDKHook_WeaponDrop, OnWeaponDrop);
-    SDKHook(client, SDKHook_WeaponCanUse, OnWeaponCanUse);
-    SDKHook(client, SDKHook_WeaponEquip, OnWeaponEquip);
-}
 
 public void Event_PlayerDeath(Handle event, const char[] menu, bool dontBroadcast)
 {
@@ -17,6 +10,17 @@ public void Event_PlayerDeath(Handle event, const char[] menu, bool dontBroadcas
     SlotStatus[client][Secondary] = 0;
     SlotStatus[client][ExtraPrimary] = 0;
     SlotStatus[client][ExtraSecondary] = 0;
+}
+
+//========================================================================================
+// SDKHOOK
+//========================================================================================
+
+public void OnClientPutInServer(int client)
+{
+    SDKHook(client, SDKHook_WeaponDrop, OnWeaponDrop);
+    SDKHook(client, SDKHook_WeaponCanUse, OnWeaponCanUse);
+    SDKHook(client, SDKHook_WeaponEquip, OnWeaponEquip);
 }
 
 // keep track of the players current weapons as they equip them.
