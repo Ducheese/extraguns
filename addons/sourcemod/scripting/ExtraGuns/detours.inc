@@ -89,7 +89,7 @@ void DisableAmmoFixDetour()
 // 回调不读取 hParams（不用 DHookGetParam），一切从实体状态推断。
 public MRESReturn OnWeaponEquip_Post(int client, Handle hReturn, Handle hParams)
 {
-    if (!IsValidClient(client))
+    if (!IsValidClient(client, true))
         return MRES_Ignored;
 
     for (int i = 0; i < 48; i++)

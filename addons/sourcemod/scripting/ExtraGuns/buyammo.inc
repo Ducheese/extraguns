@@ -75,7 +75,10 @@ public Action Command_BuyAmmo1(int client, const char[] command, int args)    //
 {
     if (!client) client = 1;
 
-    if (!IsValidClient(client) || !IsClientInBuyZone(client))
+    if (!ExtraEnabled[client])    // per-player 未启用 → 原版
+        return Plugin_Continue;
+
+    if (!IsValidClient(client, true) || !IsClientInBuyZone(client))
         return Plugin_Continue;
 
     int enabled = GetConVarInt(cvarIsEnabled);
@@ -90,7 +93,10 @@ public Action Command_BuyAmmo2(int client, const char[] command, int args)    //
 {
     if (!client) client = 1;
 
-    if (!IsValidClient(client) || !IsClientInBuyZone(client))
+    if (!ExtraEnabled[client])    // per-player 未启用 → 原版
+        return Plugin_Continue;
+
+    if (!IsValidClient(client, true) || !IsClientInBuyZone(client))
         return Plugin_Continue;
 
     int enabled = GetConVarInt(cvarIsEnabled);
@@ -106,8 +112,13 @@ public Action CS_OnBuyCommand(int client, const char[] weapon)
 {
     if (!client) client = 1;
 
-    if (!IsValidClient(client) || !IsClientInBuyZone(client))
+    if (!ExtraEnabled[client])    // per-player 未启用 → 原版
         return Plugin_Continue;
+
+    if (!IsValidClient(client, true) || !IsClientInBuyZone(client))
+        return Plugin_Continue;
+
+    CheckSlotStatus(client);    // 保证 SlotStatus 与实体一致再判断"恰好一把"
 
     int enabled = GetConVarInt(cvarIsEnabled);
 
@@ -120,6 +131,35 @@ public Action CS_OnBuyCommand(int client, const char[] weapon)
     {
         while (BuyAmmoForSlot(client, Secondary, ExtraSecondary) == 0) {}
         return Plugin_Handled;
+    }
+
+    // 买主/副武器：同槽恰好一把时设 BlockDrop，拦住引擎 DropRifle/DropPistol 的丢枪
+    // → 旧枪留下变扩展槽、新枪进主槽（和捡武器强制双持一致）；0 把或双持时放行原版换枪
+    if (weapon[0] != '\0')
+    {
+        char WeaponName[32];
+        Format(WeaponName, sizeof(WeaponName), "weapon_%s", weapon);
+
+        int WeaponSlot;
+        if (GetTrieValue(GunSlotTrie, WeaponName, WeaponSlot))
+        {
+            if (WeaponSlot == 1 && (enabled == 1 || enabled == 3)
+                && SlotStatus[client][Primary] && !SlotStatus[client][ExtraPrimary])
+            {
+                BlockDrop[client] = true;
+            }
+            else if (WeaponSlot == 2 && (enabled == 2 || enabled == 3)
+                && SlotStatus[client][Secondary] && !SlotStatus[client][ExtraSecondary])
+            {
+                BlockDrop[client] = true;
+            }
+            else
+            {
+                return Plugin_Continue;    // 无双持条件，引擎原版丢旧枪换新枪
+            }
+
+            CreateTimer(0.2, Timer_ResetBlockDrop, client);    // 防残留（买枪被拒时引擎不丢枪）
+        }
     }
 
     return Plugin_Continue;

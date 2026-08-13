@@ -123,6 +123,56 @@ void AlignPair(int client, int main, int extra)
     }
 }
 
+// 购买时设的 BlockDrop 防残留：买枪被引擎拒绝（钱不够等）不会触发 DropRifle，
+// 若不清掉，下次玩家手动丢枪会被误拦
+public Action Timer_ResetBlockDrop(Handle timer, int client)
+{
+    if (BlockDrop[client])
+        BlockDrop[client] = false;
+    return Plugin_Continue;
+}
+
+// 重建四槽记账：开启 sm_extraguns 时调用（开启前买的枪因开关检查没记账，SlotStatus 全空）。
+// 按引擎武器列表（m_hMyWeapons）顺序遍历：列表靠前 = 主槽、靠后 = 扩展槽
+// （与 AlignListWithAccounting 的"记账主枪在列表第一把"语义一致）。
+// 同槽超过两把时多余的枪不记（双持上限两把，场景外）。
+void RebuildSlotStatus(int client)
+{
+    SlotStatus[client][Primary] = 0;
+    SlotStatus[client][Secondary] = 0;
+    SlotStatus[client][ExtraPrimary] = 0;
+    SlotStatus[client][ExtraSecondary] = 0;
+
+    for (int i = 0; i < 48; i++)
+    {
+        int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
+        if (w <= 0 || !IsValidEntity(w))
+            continue;
+
+        char WeaponName[30];
+        GetEdictClassname(w, WeaponName, sizeof(WeaponName));
+
+        int WeaponSlot;
+        if (!GetTrieValue(GunSlotTrie, WeaponName, WeaponSlot))
+            continue;
+
+        if (WeaponSlot == 1)
+        {
+            if (!SlotStatus[client][Primary])
+                SlotStatus[client][Primary] = w;
+            else if (!SlotStatus[client][ExtraPrimary])
+                SlotStatus[client][ExtraPrimary] = w;
+        }
+        else
+        {
+            if (!SlotStatus[client][Secondary])
+                SlotStatus[client][Secondary] = w;
+            else if (!SlotStatus[client][ExtraSecondary])
+                SlotStatus[client][ExtraSecondary] = w;
+        }
+    }
+}
+
 void CheckSlotStatus(int client)
 {
     // 检测实体有效性

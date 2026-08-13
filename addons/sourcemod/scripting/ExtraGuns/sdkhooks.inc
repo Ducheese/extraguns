@@ -27,6 +27,7 @@ public void OnClientPutInServer(int client)
 // keep track of the players current weapons as they equip them.
 public Action OnWeaponEquip(int client, int weapon)
 {
+    if (!ExtraEnabled[client]) return Plugin_Continue;    // per-player 未启用 → 原版
     if (!GetConVarInt(cvarIsEnabled) || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
 
     char WeaponName[30];
@@ -81,6 +82,7 @@ public Action OnWeaponEquip(int client, int weapon)
 // only EquipPlayerWeapon if they have an empty slot.
 public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武器时就会反复执行
 {
+    if (!ExtraEnabled[client]) return Plugin_Continue;    // per-player 未启用 → 原版
     if (!GetConVarInt(cvarIsEnabled) || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
 
     char WeaponName[30];
@@ -125,6 +127,7 @@ public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武
 // keep track of the players current weapons as they drop them.
 public Action OnWeaponDrop(int client, int weapon)         // 在丢武器的时候更新数组
 {
+    if (!ExtraEnabled[client]) return Plugin_Continue;    // per-player 未启用 → 原版
     if (!GetConVarInt(cvarIsEnabled) || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
 
     // block players dropping their old weapons after being forced to pick up new ones with EquipPlayerWeapon.

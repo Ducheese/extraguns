@@ -25,3 +25,9 @@ Handle GunSlotTrie = INVALID_HANDLE;       // 1(主)/2(副)
 
 Handle TimerTask[MAXPLAYERS+1] = {INVALID_HANDLE};      // 主武器双击计时
 Handle TimerTask2[MAXPLAYERS+1] = {INVALID_HANDLE};     // 副武器双击计时
+
+// 滚轮循环切换顺序（主 → 主扩展 → 副 → 副扩展）
+int g_WheelOrder[4] = { Primary, ExtraPrimary, Secondary, ExtraSecondary };
+
+// 插件功能 per-player 开关
+bool ExtraEnabled[MAXPLAYERS+1] = {false};    // 默认关，sm_extraguns 切换

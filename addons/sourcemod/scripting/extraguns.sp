@@ -38,10 +38,15 @@ public void OnPluginStart()
 
     HookConVarChange(cvarIsEnabled, CvarChange);
 
+    RegConsoleCmd("sm_extraguns", Command_ExtraGuns, "武器多持切换开关");
+
     HookEvent("player_death", Event_PlayerDeath);
 
     AddCommandListener(Command_Slot1, "slot1");
     AddCommandListener(Command_Slot2, "slot2");
+
+    AddCommandListener(Command_WheelNext, "invnext");
+    AddCommandListener(Command_WheelPrev, "invprev");
 
     AddCommandListener(Command_BuyAmmo1, "buyammo1");
     AddCommandListener(Command_BuyAmmo2, "buyammo2");
@@ -89,5 +94,6 @@ public void OnMapStart()
         SlotStatus[client][Secondary] = 0;
         SlotStatus[client][ExtraPrimary] = 0;
         SlotStatus[client][ExtraSecondary] = 0;
+        BlockDrop[client] = false;
     }
 }
