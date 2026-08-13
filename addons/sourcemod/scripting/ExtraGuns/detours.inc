@@ -116,5 +116,10 @@ public MRESReturn OnWeaponEquip_Post(int client, Handle hReturn, Handle hParams)
             SetEntData(w, g_iExtraAmmoOff, 0, 4, true);
         }
     }
+
+    // 列表对齐记账：引擎 Weapon_Equip 已完全返回（6003），新枪必在列表——
+    // 记账 Primary/Secondary 挪到同槽列表第一把，引擎 Weapon_GetSlot 后续掉的就是记账主枪
+    AlignListWithAccounting(client);
+
     return MRES_Ignored;
 }

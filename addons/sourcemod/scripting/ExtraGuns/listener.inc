@@ -19,6 +19,8 @@ public Action Command_Slot1(int client, const char[] command, int args)
 
         SlotStatus[client][Primary] = entity2;
         SlotStatus[client][ExtraPrimary] = entity1;
+
+        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
     }
 
     ExtraSlot1(client);
@@ -43,6 +45,8 @@ public Action Command_Slot2(int client, const char[] command, int args)
 
         SlotStatus[client][Secondary] = entity2;
         SlotStatus[client][ExtraSecondary] = entity1;
+
+        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
     }
 
     ExtraSlot2(client);
@@ -66,6 +70,8 @@ void ExtraSlot1(int client)
 
         SlotStatus[client][Primary] = entity2;
         SlotStatus[client][ExtraPrimary] = entity1;
+
+        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
     }
     else
     {
@@ -89,6 +95,8 @@ void ExtraSlot2(int client)
 
         SlotStatus[client][Secondary] = entity2;
         SlotStatus[client][ExtraSecondary] = entity1;
+
+        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
     }
     else
     {
