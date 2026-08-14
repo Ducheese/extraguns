@@ -48,22 +48,26 @@ int BuyGunAmmoReplica(int client, int weapon)
     return SDKCall(g_hSDKCall_BuyGunAmmo, client, weapon, 1);
 }
 
+// 对单把枪调引擎 BuyGunAmmo（带有效性校验）。
+// 防跨回合死索引：回合重启 CleanUpMap 销毁武器实体不触发 WeaponDrop hook（s_PreserveEnts 不含
+// weapon_），SlotStatus 残留的索引可能已失效或被复用——SDKType_CBaseEntity 会把死索引转成
+// 无效指针进引擎 BuyGunAmmo 解引用崩溃，必须先验证实体有效、确实是武器且仍属于该玩家。
+int BuyAmmoForWeapon(int client, int weapon)
+{
+    if (!IsValidPlayerWeapon(client, weapon))
+        return 1;
+
+    return BuyGunAmmoReplica(client, weapon);
+}
+
 // 槽买弹：两把枪各买一夹。同弹种时第二把会在引擎满弹判定处自然跳过（池共享）。
 int BuyAmmoForSlot(int client, GunSlots slotA, GunSlots slotB)
 {
     int result = 1;
-    if (SlotStatus[client][slotA])
-    {
-        int r = BuyGunAmmoReplica(client, SlotStatus[client][slotA]);
-        if (r == 0)
-            result = 0;
-    }
-    if (SlotStatus[client][slotB])
-    {
-        int r = BuyGunAmmoReplica(client, SlotStatus[client][slotB]);
-        if (r == 0)
-            result = 0;
-    }
+    if (BuyAmmoForWeapon(client, SlotStatus[client][slotA]) == 0)
+        result = 0;
+    if (BuyAmmoForWeapon(client, SlotStatus[client][slotB]) == 0)
+        result = 0;
     return result;
 }
 

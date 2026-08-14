@@ -165,7 +165,7 @@ public Action Command_ExtraGuns(int client, int args)
     if (!IsValidClient(client, false))
         return Plugin_Handled;
 
-    char arg[4];
+    char arg[8];
     if (args >= 1 && GetCmdArg(1, arg, sizeof(arg)))    // 带参数 0/1 显式设置
     {
         int val = StringToInt(arg);

@@ -24,6 +24,29 @@ public void OnClientPutInServer(int client)
     SDKHook(client, SDKHook_WeaponEquip, OnWeaponEquip);
 }
 
+// 断开清理：ExtraEnabled 保留会让重连玩家"开着扩展但记账全空"→ 滚轮被吞掉（target=0 阻止原版）；
+// 双击计时残留会打到断开玩家。与 sm plugins reload 的语义一致：新会话默认关。
+public void OnClientDisconnect(int client)
+{
+    if (TimerTask[client] != INVALID_HANDLE)
+    {
+        KillTimer(TimerTask[client]);
+        TimerTask[client] = INVALID_HANDLE;
+    }
+    if (TimerTask2[client] != INVALID_HANDLE)
+    {
+        KillTimer(TimerTask2[client]);
+        TimerTask2[client] = INVALID_HANDLE;
+    }
+
+    ExtraEnabled[client] = false;
+    SlotStatus[client][Primary] = 0;
+    SlotStatus[client][Secondary] = 0;
+    SlotStatus[client][ExtraPrimary] = 0;
+    SlotStatus[client][ExtraSecondary] = 0;
+    BlockDrop[client] = false;
+}
+
 // keep track of the players current weapons as they equip them.
 public Action OnWeaponEquip(int client, int weapon)
 {
@@ -137,6 +160,14 @@ public Action OnWeaponDrop(int client, int weapon)         // 在丢武器的时
     // block players dropping their old weapons after being forced to pick up new ones with EquipPlayerWeapon.
     if (BlockDrop[client])
     {
+        // 死亡丢枪豁免：引擎 Event_Killed 先 DropWeapons（cs_player.cpp:1209）后设 m_lifeState，
+        // 但 m_iHealth 在 TakeDamage 致死时已为 0——死亡丢枪必须真掉（武器+备弹掉落），不能拦
+        if (GetClientHealth(client) <= 0)
+        {
+            BlockDrop[client] = false;
+            return Plugin_Continue;    // 放行死亡丢枪
+        }
+
         BlockDrop[client] = false;         // 刚装备武器后，都会阻挡一次丢武器的操作
         return Plugin_Handled;
     }

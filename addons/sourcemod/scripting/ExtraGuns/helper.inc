@@ -7,6 +7,25 @@ stock bool IsValidClient(int client, bool bAlive = false)
     return (client >= 1 && client <= MaxClients && IsClientInGame(client) && !IsClientSourceTV(client) && (!bAlive || IsPlayerAlive(client)));
 }
 
+stock bool IsValidPlayerWeapon(int client, int weapon)
+{
+    if (!IsValidClient(client, false) || weapon <= 0 || !IsValidEntity(weapon))
+        return false;
+
+    char weaponClass[32];
+    GetEntityClassname(weapon, weaponClass, sizeof(weaponClass));
+    if (strncmp(weaponClass, "weapon_", 7) != 0)
+        return false;
+
+    for (int i = 0; i < 48; i++)
+    {
+        if (GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i) == weapon)
+            return true;
+    }
+
+    return false;
+}
+
 stock int IsClientInBuyZone(int client)
 {
     return GetEntProp(client, Prop_Send, "m_bInBuyZone");
@@ -40,12 +59,18 @@ public Action Timer_AutoKill2(Handle timer, int client)
     return Plugin_Continue;
 }
 
+// 校验式记账兜底：双满槽捡新枪时先 OnWeaponEquip 后 OnWeaponDrop，哪个槽被丢出去不确定，
+// 延迟 0.1s 补写。回调内校验——窗口内可能已死亡/断开/丢枪/换图，武器已不在玩家列表则不写，
+// 避免脏索引写进（可能已重连玩家的）记账
 public Action Timer_UpdateSlotStatus(Handle timer, int data)
 {
     KillTimer(timer);
 
     int client = data & 0xFFFF;
     int weapon = data >> 16;
+
+    if (!IsValidPlayerWeapon(client, weapon))
+        return Plugin_Continue;
 
     SlotStatus[client][ExtraPrimary] = weapon;
 
@@ -58,6 +83,9 @@ public Action Timer_UpdateSlotStatus2(Handle timer, int data)
 
     int client = data & 0xFFFF;
     int weapon = data >> 16;
+
+    if (!IsValidPlayerWeapon(client, weapon))
+        return Plugin_Continue;
 
     SlotStatus[client][ExtraSecondary] = weapon;
 

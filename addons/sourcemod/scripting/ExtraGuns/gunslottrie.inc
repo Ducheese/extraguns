@@ -41,8 +41,6 @@ void SetGunSlotTrie()
         char fileline[256];
         char data[8][256];
 
-        WeaponsCount = 0;
-
         while (ReadFileLine(file, fileline, 256))
         {
             if (ExplodeString(fileline, "><", data, 8, 256) == 8)             // 把fileline按><分部分放进data里
@@ -56,8 +54,6 @@ void SetGunSlotTrie()
                     || StrEqual("knife", data[1], false)
                     || StrEqual("c4", data[1], false))
                         continue;
-
-                    WeaponsCount++;
 
                     TrimString(data[0]);
                     if (strlen(data[0]) > 0)
@@ -101,6 +97,8 @@ void SetGunSlotTrie()
                 }
             }
         }
+
+        CloseHandle(file);
     }
 }
 

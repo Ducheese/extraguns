@@ -13,8 +13,6 @@ enum GunSlots
     ExtraSecondary = 3  // 副武器扩展槽
 }
 
-int WeaponsCount = 0;                      // 配置解析计数（weaponlist.inc 使用）
-
 int SlotStatus[MAXPLAYERS+1][GunSlots];    // 玩家各槽位当前武器实体索引
 bool BlockDrop[MAXPLAYERS+1] = {false};    // 强制双持时拦下一次引擎丢枪
 
