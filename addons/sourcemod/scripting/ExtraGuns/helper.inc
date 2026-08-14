@@ -173,6 +173,24 @@ void RebuildSlotStatus(int client)
     }
 }
 
+// 玩家武器列表（m_hMyWeapons）是否已持有指定 classname 的武器
+// （独立于 SlotStatus 记账——开启前买的枪也能命中）
+bool HasWeaponClass(int client, const char[] classname)
+{
+    for (int i = 0; i < 48; i++)
+    {
+        int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
+        if (w <= 0 || !IsValidEntity(w))
+            continue;
+
+        char name[32];
+        GetEdictClassname(w, name, sizeof(name));
+        if (StrEqual(name, classname))
+            return true;
+    }
+    return false;
+}
+
 void CheckSlotStatus(int client)
 {
     // 检测实体有效性

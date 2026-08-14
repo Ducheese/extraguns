@@ -71,47 +71,39 @@ int BuyAmmoForSlot(int client, GunSlots slotA, GunSlots slotB)
 // 命令拦截
 //========================================================================================
 
-public Action Command_BuyAmmo1(int client, const char[] command, int args)    // 主武器槽买弹
+public Action Command_BuyAmmo1(int client, const char[] command, int args)    // 主武器槽买弹（仅一夹）
 {
-    if (!client) client = 1;
-
     if (!ExtraEnabled[client])    // per-player 未启用 → 原版
         return Plugin_Continue;
 
     if (!IsValidClient(client, true) || !IsClientInBuyZone(client))
         return Plugin_Continue;
 
-    int enabled = GetConVarInt(cvarIsEnabled);
-    if (enabled == 0 || enabled == 2)
+    if (!(g_Enabled & 1))    // 主槽扩展未启用
         return Plugin_Continue;
 
-    BuyAmmoForSlot(client, Primary, ExtraPrimary);
+    BuyAmmoForSlot(client, Primary, ExtraPrimary);     // 仅一夹，不用循环
     return Plugin_Handled;
 }
 
-public Action Command_BuyAmmo2(int client, const char[] command, int args)    // 副武器槽买弹
+public Action Command_BuyAmmo2(int client, const char[] command, int args)    // 副武器槽买弹（仅一夹）
 {
-    if (!client) client = 1;
-
     if (!ExtraEnabled[client])    // per-player 未启用 → 原版
         return Plugin_Continue;
 
     if (!IsValidClient(client, true) || !IsClientInBuyZone(client))
         return Plugin_Continue;
 
-    int enabled = GetConVarInt(cvarIsEnabled);
-    if (enabled == 0 || enabled == 1)
+    if (!(g_Enabled & 2))    // 副槽扩展未启用
         return Plugin_Continue;
 
-    BuyAmmoForSlot(client, Secondary, ExtraSecondary);
+    BuyAmmoForSlot(client, Secondary, ExtraSecondary);     // 仅一夹，不用循环
     return Plugin_Handled;
 }
 
 // primammo/secammo（自动购买菜单）：引擎 AttemptToBuyAmmo 语义 = 循环买到满/钱尽
 public Action CS_OnBuyCommand(int client, const char[] weapon)
 {
-    if (!client) client = 1;
-
     if (!ExtraEnabled[client])    // per-player 未启用 → 原版
         return Plugin_Continue;
 
@@ -120,14 +112,12 @@ public Action CS_OnBuyCommand(int client, const char[] weapon)
 
     CheckSlotStatus(client);    // 保证 SlotStatus 与实体一致再判断"恰好一把"
 
-    int enabled = GetConVarInt(cvarIsEnabled);
-
-    if (StrEqual(weapon, "primammo", false) && (enabled == 1 || enabled == 3))
+    if (StrEqual(weapon, "primammo", false) && (g_Enabled & 1))
     {
         while (BuyAmmoForSlot(client, Primary, ExtraPrimary) == 0) {}
         return Plugin_Handled;
     }
-    else if (StrEqual(weapon, "secammo", false) && (enabled == 2 || enabled == 3))
+    else if (StrEqual(weapon, "secammo", false) && (g_Enabled & 2))
     {
         while (BuyAmmoForSlot(client, Secondary, ExtraSecondary) == 0) {}
         return Plugin_Handled;
@@ -143,12 +133,27 @@ public Action CS_OnBuyCommand(int client, const char[] weapon)
         int WeaponSlot;
         if (GetTrieValue(GunSlotTrie, WeaponName, WeaponSlot))
         {
-            if (WeaponSlot == 1 && (enabled == 1 || enabled == 3)
+            // 已有同种武器 → 阻止购买，只补弹药（同槽两把各补一夹，循环补到满/钱尽）
+            if (HasWeaponClass(client, WeaponName))
+            {
+                if (WeaponSlot == 1)
+                {
+                    while (BuyAmmoForSlot(client, Primary, ExtraPrimary) == 0) {}
+                }
+                else
+                {
+                    while (BuyAmmoForSlot(client, Secondary, ExtraSecondary) == 0) {}
+                }
+
+                return Plugin_Handled;
+            }
+
+            if (WeaponSlot == 1 && (g_Enabled & 1)
                 && SlotStatus[client][Primary] && !SlotStatus[client][ExtraPrimary])
             {
                 BlockDrop[client] = true;
             }
-            else if (WeaponSlot == 2 && (enabled == 2 || enabled == 3)
+            else if (WeaponSlot == 2 && (g_Enabled & 2)
                 && SlotStatus[client][Secondary] && !SlotStatus[client][ExtraSecondary])
             {
                 BlockDrop[client] = true;

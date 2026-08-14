@@ -21,13 +21,15 @@ bool BlockDrop[MAXPLAYERS+1] = {false};    // 强制双持时拦下一次引擎�
 ConVar cvarIsEnabled;
 ConVar cvarInterval;
 
+int g_Enabled;    // cvarIsEnabled 缓存（位掩码：bit0=主槽扩展、bit1=副槽扩展）
+
 Handle GunSlotTrie = INVALID_HANDLE;       // 1(主)/2(副)
 
 Handle TimerTask[MAXPLAYERS+1] = {INVALID_HANDLE};      // 主武器双击计时
 Handle TimerTask2[MAXPLAYERS+1] = {INVALID_HANDLE};     // 副武器双击计时
 
 // 滚轮循环切换顺序（主 → 主扩展 → 副 → 副扩展）
-int g_WheelOrder[4] = { Primary, ExtraPrimary, Secondary, ExtraSecondary };
+GunSlots g_WheelOrder[4] = { Primary, ExtraPrimary, Secondary, ExtraSecondary };
 
 // 插件功能 per-player 开关
 bool ExtraEnabled[MAXPLAYERS+1] = {false};    // 默认关，sm_extraguns 切换

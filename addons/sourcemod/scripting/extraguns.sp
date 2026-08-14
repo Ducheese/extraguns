@@ -36,6 +36,8 @@ public void OnPluginStart()
     cvarIsEnabled = CreateConVar("sm_extraguns_enable", "3", "0 disables plugin, 1 allows extra primary only, 2 allows extra secondary only, 3 allows extra primary and secondary", FCVAR_NOTIFY, true, 0.0, true, 3.0);
     cvarInterval = CreateConVar("sm_extraguns_interval", "0.3", "double-tap time interval", FCVAR_NOTIFY, true, 0.0, true, 1.0);
 
+    g_Enabled = GetConVarInt(cvarIsEnabled);    // 缓存槽位配置
+
     HookConVarChange(cvarIsEnabled, CvarChange);
 
     RegConsoleCmd("sm_extraguns", Command_ExtraGuns, "武器多持切换开关");
@@ -67,19 +69,21 @@ public void CvarChange(ConVar cvar, const char[] oldValue, const char[] newValue
 {
     if (cvar == cvarIsEnabled)
     {
-        if (StringToInt(newValue) == 0)
+        g_Enabled = StringToInt(newValue);    // 同步缓存
+
+        if (g_Enabled == 0)
         {
             PrintToChatAll("\x04[Extra Guns]\x03 Plugin disable.");
         }
-        if (StringToInt(newValue) == 1)
+        if (g_Enabled == 1)
         {
             PrintToChatAll("\x04[Extra Guns]\x03 You can pick up an extra primary gun.");
         }
-        else if (StringToInt(newValue) == 2)
+        else if (g_Enabled == 2)
         {
             PrintToChatAll("\x04[Extra Guns]\x03 You can pick up an extra secondary gun.");
         }
-        else if (StringToInt(newValue) == 3)
+        else if (g_Enabled == 3)
         {
             PrintToChatAll("\x04[Extra Guns]\x03 You can pick up an extra primary and secondary gun.");
         }

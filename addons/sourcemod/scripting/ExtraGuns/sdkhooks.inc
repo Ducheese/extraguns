@@ -28,7 +28,7 @@ public void OnClientPutInServer(int client)
 public Action OnWeaponEquip(int client, int weapon)
 {
     if (!ExtraEnabled[client]) return Plugin_Continue;    // per-player 未启用 → 原版
-    if (!GetConVarInt(cvarIsEnabled) || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
+    if (!g_Enabled || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
 
     char WeaponName[30];
     GetEdictClassname(weapon, WeaponName, sizeof(WeaponName));
@@ -83,7 +83,7 @@ public Action OnWeaponEquip(int client, int weapon)
 public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武器时就会反复执行
 {
     if (!ExtraEnabled[client]) return Plugin_Continue;    // per-player 未启用 → 原版
-    if (!GetConVarInt(cvarIsEnabled) || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
+    if (!g_Enabled || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
 
     char WeaponName[30];
     GetEdictClassname(weapon, WeaponName, sizeof(WeaponName));
@@ -91,11 +91,15 @@ public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武
     int WeaponSlot;
     if (GetTrieValue(GunSlotTrie, WeaponName, WeaponSlot))
     {
+        // 已有同种武器 → 不捡第二把（补弹请用 buyammo）
+        if (HasWeaponClass(client, WeaponName))
+            return Plugin_Handled;
+
         CheckSlotStatus(client);
 
         if (WeaponSlot == 1)
         {
-            if (GetConVarInt(cvarIsEnabled) & 1)    // 主武器有扩展，或者双扩展
+            if (g_Enabled & 1)    // 主武器有扩展，或者双扩展
             {
                 // 恰好一把主武器 → 强制双持；全空放行原版；两把也放行
                 if ((SlotStatus[client][Primary] != 0) != (SlotStatus[client][ExtraPrimary] != 0))
@@ -108,7 +112,7 @@ public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武
         }
         else
         {
-            if (GetConVarInt(cvarIsEnabled) > 1)    // 只有副武器有扩展
+            if (g_Enabled & 2)    // 副武器有扩展
             {
                 // 恰好一把副武器 → 强制双持；全空放行原版；两把也放行
                 if ((SlotStatus[client][Secondary] != 0) != (SlotStatus[client][ExtraSecondary] != 0))
@@ -128,7 +132,7 @@ public Action OnWeaponCanUse(int client, int weapon)    // 接触到地上的武
 public Action OnWeaponDrop(int client, int weapon)         // 在丢武器的时候更新数组
 {
     if (!ExtraEnabled[client]) return Plugin_Continue;    // per-player 未启用 → 原版
-    if (!GetConVarInt(cvarIsEnabled) || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
+    if (!g_Enabled || !IsValidClient(client, true) || IsFakeClient(client)) return Plugin_Continue;
 
     // block players dropping their old weapons after being forced to pick up new ones with EquipPlayerWeapon.
     if (BlockDrop[client])

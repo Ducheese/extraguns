@@ -12,7 +12,7 @@ public Action Command_Slot1(int client, const char[] command, int args)
     if (!IsValidClient(client, true))
         return Plugin_Continue;
 
-    if (GetConVarInt(cvarIsEnabled) == 0 || GetConVarInt(cvarIsEnabled) == 2)
+    if (!(g_Enabled & 1))    // 主槽扩展未启用
         return Plugin_Continue;
 
     if (!SlotStatus[client][ExtraPrimary])    // 如果扩展武器槽为空，则按照原版
@@ -44,7 +44,7 @@ public Action Command_Slot2(int client, const char[] command, int args)
     if (!IsValidClient(client, true))
         return Plugin_Continue;
 
-    if (GetConVarInt(cvarIsEnabled) == 0 || GetConVarInt(cvarIsEnabled) == 1)
+    if (!(g_Enabled & 2))    // 副槽扩展未启用
         return Plugin_Continue;
 
     if (!SlotStatus[client][ExtraSecondary])
@@ -125,13 +125,13 @@ public Action Command_WheelNext(int client, const char[] command, int args)
 {
     if (!client) client = 1;
 
+    if (!ExtraEnabled[client])    // per-player 未启用 → 放行原版
+        return Plugin_Continue;
+
     if (!IsValidClient(client, true))
         return Plugin_Continue;
 
-    if (GetConVarInt(cvarIsEnabled) == 0)
-        return Plugin_Continue;
-
-    if (!ExtraEnabled[client])    // per-player 未启用 → 放行原版
+    if (!g_Enabled)    // 插件全关（滚轮四把循环不区分主/副配置）
         return Plugin_Continue;
 
     WheelCycleTo(client, 1);
@@ -143,13 +143,13 @@ public Action Command_WheelPrev(int client, const char[] command, int args)
 {
     if (!client) client = 1;
 
+    if (!ExtraEnabled[client])    // per-player 未启用 → 放行原版
+        return Plugin_Continue;
+
     if (!IsValidClient(client, true))
         return Plugin_Continue;
 
-    if (GetConVarInt(cvarIsEnabled) == 0)
-        return Plugin_Continue;
-
-    if (!ExtraEnabled[client])    // per-player 未启用 → 放行原版
+    if (!g_Enabled)    // 插件全关（滚轮四把循环不区分主/副配置）
         return Plugin_Continue;
 
     WheelCycleTo(client, -1);
