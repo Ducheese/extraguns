@@ -32,6 +32,147 @@ stock int IsClientInBuyZone(int client)
 }
 
 //========================================================================================
+// 单轨背包管理与去重
+//========================================================================================
+
+void DeduplicateInventory(int client)
+{
+    if (!IsValidClient(client, false))
+        return;
+
+    for (int i = 0; i < 48; i++)
+    {
+        int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
+        if (w <= 0 || !IsValidEntity(w))
+        {
+            if (w != -1)
+                SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", -1, i);
+            continue;
+        }
+
+        // 检查前面是否已经出现过相同的实体
+        for (int j = 0; j < i; j++)
+        {
+            if (GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", j) == w)
+            {
+                // 发现重复实体，只保留首位，后续位置清空为 -1
+                SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", -1, i);
+                break;
+            }
+        }
+    }
+}
+
+void HideWeaponFromInventory(int client, int weapon)
+{
+    if (weapon <= 0 || !IsValidEntity(weapon))
+        return;
+
+    for (int i = 0; i < 48; i++)
+    {
+        if (GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i) == weapon)
+        {
+            SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", -1, i);
+        }
+    }
+}
+
+void ShowWeaponInInventory(int client, int weapon)
+{
+    if (weapon <= 0 || !IsValidEntity(weapon))
+        return;
+
+    for (int i = 0; i < 48; i++)
+    {
+        if (GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i) == weapon)
+            return;
+    }
+
+    for (int i = 0; i < 48; i++)
+    {
+        int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
+        if (w <= 0 || !IsValidEntity(w))
+        {
+            SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", weapon, i);
+            break;
+        }
+    }
+}
+
+void UpdateInventorySlots(int client)
+{
+    // 1. 前置去重：扫 m_hMyWeapons[48]，清理引擎插入造成的重复实体
+    DeduplicateInventory(client);
+
+    // 2. 将主手武器放入列表，副手隐藏
+    if (SlotStatus[client][Primary] > 0)
+        ShowWeaponInInventory(client, SlotStatus[client][Primary]);
+    if (SlotStatus[client][ExtraPrimary] > 0)
+        HideWeaponFromInventory(client, SlotStatus[client][ExtraPrimary]);
+
+    if (SlotStatus[client][Secondary] > 0)
+        ShowWeaponInInventory(client, SlotStatus[client][Secondary]);
+    if (SlotStatus[client][ExtraSecondary] > 0)
+        HideWeaponFromInventory(client, SlotStatus[client][ExtraSecondary]);
+
+    // 3. 后置去重：确保列表绝对干净单轨
+    DeduplicateInventory(client);
+
+    // 4. 发射换枪广播（供 UI 菜单等实时刷新）
+    if (g_hFwdSlotsChanged != null && IsValidClient(client, false))
+    {
+        Call_StartForward(g_hFwdSlotsChanged);
+        Call_PushCell(client);
+        Call_Finish();
+    }
+}
+
+void PerformPrimarySwap(int client)
+{
+    int pri = SlotStatus[client][Primary];
+    int extraPri = SlotStatus[client][ExtraPrimary];
+
+    if (pri <= 0 || extraPri <= 0)
+        return;
+
+    // 1. 将需要手持的武器放入 m_hMyWeapons，不需要的移出
+    HideWeaponFromInventory(client, pri);
+    ShowWeaponInInventory(client, extraPri);
+
+    // 2. 记账互换
+    SlotStatus[client][Primary] = extraPri;
+    SlotStatus[client][ExtraPrimary] = pri;
+
+    // 3. 触发原生切枪与 Draw 拔枪动画
+    char WeaponName[30];
+    GetEdictClassname(extraPri, WeaponName, sizeof(WeaponName));
+    FakeClientCommand(client, "use %s", WeaponName);
+
+    UpdateInventorySlots(client);
+}
+
+void PerformSecondarySwap(int client)
+{
+    int sec = SlotStatus[client][Secondary];
+    int extraSec = SlotStatus[client][ExtraSecondary];
+
+    if (sec <= 0 || extraSec <= 0)
+        return;
+
+    HideWeaponFromInventory(client, sec);
+    ShowWeaponInInventory(client, extraSec);
+
+    SlotStatus[client][Secondary] = extraSec;
+    SlotStatus[client][ExtraSecondary] = sec;
+
+    char WeaponName[30];
+    GetEdictClassname(extraSec, WeaponName, sizeof(WeaponName));
+    FakeClientCommand(client, "use %s", WeaponName);
+
+    UpdateInventorySlots(client);
+}
+
+//========================================================================================
 // TIMER
 //========================================================================================
 
@@ -40,9 +181,16 @@ public Action Timer_AutoKill(Handle timer, int client)
     KillTimer(timer);
     TimerTask[client] = INVALID_HANDLE;
 
-    char WeaponName[30];
-    GetEdictClassname(SlotStatus[client][Primary], WeaponName, sizeof(WeaponName));
-    FakeClientCommand(client, "use %s", WeaponName);
+    if (IsValidClient(client, true))
+    {
+        int pri = SlotStatus[client][Primary];
+        if (pri > 0 && IsValidEntity(pri))
+        {
+            char WeaponName[30];
+            GetEdictClassname(pri, WeaponName, sizeof(WeaponName));
+            FakeClientCommand(client, "use %s", WeaponName);
+        }
+    }
 
     return Plugin_Continue;
 }
@@ -52,16 +200,22 @@ public Action Timer_AutoKill2(Handle timer, int client)
     KillTimer(timer);
     TimerTask2[client] = INVALID_HANDLE;
 
-    char WeaponName[30];
-    GetEdictClassname(SlotStatus[client][Secondary], WeaponName, sizeof(WeaponName));
-    FakeClientCommand(client, "use %s", WeaponName);
+    if (IsValidClient(client, true))
+    {
+        int sec = SlotStatus[client][Secondary];
+        if (sec > 0 && IsValidEntity(sec))
+        {
+            char WeaponName[30];
+            GetEdictClassname(sec, WeaponName, sizeof(WeaponName));
+            FakeClientCommand(client, "use %s", WeaponName);
+        }
+    }
 
     return Plugin_Continue;
 }
 
 // 校验式记账兜底：双满槽捡新枪时先 OnWeaponEquip 后 OnWeaponDrop，哪个槽被丢出去不确定，
-// 延迟 0.1s 补写。回调内校验——窗口内可能已死亡/断开/丢枪/换图，武器已不在玩家列表则不写，
-// 避免脏索引写进（可能已重连玩家的）记账
+// 延迟 0.1s 补写。
 public Action Timer_UpdateSlotStatus(Handle timer, int data)
 {
     KillTimer(timer);
@@ -73,6 +227,7 @@ public Action Timer_UpdateSlotStatus(Handle timer, int data)
         return Plugin_Continue;
 
     SlotStatus[client][ExtraPrimary] = weapon;
+    UpdateInventorySlots(client);
 
     return Plugin_Continue;
 }
@@ -88,67 +243,9 @@ public Action Timer_UpdateSlotStatus2(Handle timer, int data)
         return Plugin_Continue;
 
     SlotStatus[client][ExtraSecondary] = weapon;
+    UpdateInventorySlots(client);
 
     return Plugin_Continue;
-}
-
-//========================================================================================
-// 所有槽位的有效性验证
-//========================================================================================
-
-// 互换两把枪在 m_hMyWeapons 列表中的位置——记账（SlotStatus）互换时同步调用，
-// 保证引擎列表顺序与记账恒一致：
-//   引擎 Weapon_GetSlot 找列表第一把 = 记账 Primary → 买枪替换的对象可预期
-//   滚轮 invnext 按列表循环 = 记账顺序 → 双击互换后两组都能切到
-void SwapListPositions(int client, int gunA, int gunB)
-{
-    int idxA = -1;
-    int idxB = -1;
-    for (int i = 0; i < 48; i++)
-    {
-        int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
-        if (w == gunA)
-            idxA = i;
-        else if (w == gunB)
-            idxB = i;
-    }
-    if (idxA == -1 || idxB == -1)
-        return;
-    SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", gunB, idxA);
-    SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", gunA, idxB);
-}
-
-// 装备完成后（detours DHook Post 调用）列表对齐记账。
-// 为什么不在 SDKHook OnWeaponEquip 做：SDKHook_WeaponEquip = vtable pre hook（SM extension.cpp:756），
-// 在 CCSPlayer::Weapon_Equip（cs_player.cpp:5971）入口触发，新枪还没入 m_hMyWeapons
-// （入列表在 6002 基类调用链 basecombatcharacter.cpp:2062）→ SwapListPositions 静默失败。
-// DHook Post 在函数返回后触发，新枪必在列表 → 这里把记账主枪挪到同槽列表第一把，
-// 保证引擎视角（列表序）与记账一致：捡枪后新枪在前、买枪掉记账主枪（= 双击后手上这把）。
-void AlignListWithAccounting(int client)
-{
-    AlignPair(client, SlotStatus[client][Primary], SlotStatus[client][ExtraPrimary]);
-    AlignPair(client, SlotStatus[client][Secondary], SlotStatus[client][ExtraSecondary]);
-}
-
-void AlignPair(int client, int main, int extra)
-{
-    if (main <= 0 || extra <= 0)
-        return;
-    int idxMain = -1;
-    int idxExtra = -1;
-    for (int i = 0; i < 48; i++)
-    {
-        int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
-        if (w == main)
-            idxMain = i;
-        else if (w == extra)
-            idxExtra = i;
-    }
-    if (idxMain > idxExtra)    // 记账主枪排在列表后面 → 互换
-    {
-        SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", main, idxExtra);
-        SetEntPropEnt(client, Prop_Data, "m_hMyWeapons", extra, idxMain);
-    }
 }
 
 // 购买时设的 BlockDrop 防残留：买枪被引擎拒绝（钱不够等）不会触发 DropRifle，
@@ -160,16 +257,15 @@ public Action Timer_ResetBlockDrop(Handle timer, int client)
     return Plugin_Continue;
 }
 
-// 重建四槽记账：开启 sm_extraguns 时调用（开启前买的枪因开关检查没记账，SlotStatus 全空）。
-// 按引擎武器列表（m_hMyWeapons）顺序遍历：列表靠前 = 主槽、靠后 = 扩展槽
-// （与 AlignListWithAccounting 的"记账主枪在列表第一把"语义一致）。
-// 同槽超过两把时多余的枪不记（双持上限两把，场景外）。
+// 重建四槽记账：开启 sm_extraguns 时调用
 void RebuildSlotStatus(int client)
 {
     SlotStatus[client][Primary] = 0;
     SlotStatus[client][Secondary] = 0;
     SlotStatus[client][ExtraPrimary] = 0;
     SlotStatus[client][ExtraSecondary] = 0;
+
+    DeduplicateInventory(client);
 
     for (int i = 0; i < 48; i++)
     {
@@ -199,23 +295,42 @@ void RebuildSlotStatus(int client)
                 SlotStatus[client][ExtraSecondary] = w;
         }
     }
+
+    UpdateInventorySlots(client);
 }
 
-// 玩家武器列表（m_hMyWeapons）是否已持有指定 classname 的武器
-// （独立于 SlotStatus 记账——开启前买的枪也能命中）
+// 玩家是否已持有指定 classname 的武器（全量检查：含 SlotStatus 隐藏武器 + m_hMyWeapons 列表，避免同名重复拾取）
 bool HasWeaponClass(int client, const char[] classname)
 {
+    if (!IsValidClient(client, false))
+        return false;
+
+    char name[32];
+
+    // 1. 全量检查 SlotStatus 记账（包含隐藏在 Extra 槽位的武器）
+    for (int s = 0; s < 4; s++)
+    {
+        int w = SlotStatus[client][s];
+        if (w > 0 && IsValidEntity(w))
+        {
+            GetEdictClassname(w, name, sizeof(name));
+            if (StrEqual(name, classname))
+                return true;
+        }
+    }
+
+    // 2. 检查 m_hMyWeapons 列表（涵盖刀、雷、C4 等其他槽位武器）
     for (int i = 0; i < 48; i++)
     {
         int w = GetEntPropEnt(client, Prop_Data, "m_hMyWeapons", i);
         if (w <= 0 || !IsValidEntity(w))
             continue;
 
-        char name[32];
         GetEdictClassname(w, name, sizeof(name));
         if (StrEqual(name, classname))
             return true;
     }
+
     return false;
 }
 

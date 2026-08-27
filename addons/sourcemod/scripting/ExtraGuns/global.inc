@@ -30,4 +30,6 @@ Handle TimerTask2[MAXPLAYERS+1] = {INVALID_HANDLE};     // 副武器双击计时
 GunSlots g_WheelOrder[4] = { Primary, ExtraPrimary, Secondary, ExtraSecondary };
 
 // 插件功能 per-player 开关
-bool ExtraEnabled[MAXPLAYERS+1] = {false};    // 默认关，sm_extraguns 切换
+bool ExtraEnabled[MAXPLAYERS+1] = {false};    // 默认关，sm_extraguns / 菜单切换
+
+GlobalForward g_hFwdSlotsChanged = null;

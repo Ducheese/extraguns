@@ -1,89 +1,54 @@
 //========================================================================================
-// 双击切换扩展武器交互
+// 武器切换交互拦截（基于 OnPlayerRunCmd 捕获客户端选枪并走原版 TimerTask 双击调度）
 //========================================================================================
 
-public Action Command_Slot1(int client, const char[] command, int args)
+public Action OnPlayerRunCmd(int client, int &buttons, int &impulse, float vel[3], float angles[3], int &weapon, int &subtype, int &cmdnum, int &tickcount, int &seed, int mouse[2])
 {
-    if (!client) client = 1;
-
-    if (!ExtraEnabled[client])    // per-player 未启用 → 原版
+    if (!client || !IsPlayerAlive(client) || !ExtraEnabled[client] || !g_Enabled)
         return Plugin_Continue;
 
-    if (!IsValidClient(client, true))
-        return Plugin_Continue;
-
-    if (!(g_Enabled & 1))    // 主槽扩展未启用
-        return Plugin_Continue;
-
-    if (!SlotStatus[client][ExtraPrimary])    // 如果扩展武器槽为空，则按照原版
-        return Plugin_Continue;
-
-    if (SlotStatus[client][ExtraPrimary] == GetEntPropEnt(client, Prop_Data, "m_hActiveWeapon"))    // 目的是只要双击，就一定会切换
+    if (weapon > 0)
     {
-        int entity1 = SlotStatus[client][Primary];
-        int entity2 = SlotStatus[client][ExtraPrimary];
+        CheckSlotStatus(client);
 
-        SlotStatus[client][Primary] = entity2;
-        SlotStatus[client][ExtraPrimary] = entity1;
+        // 1. 主武器槽 (Primary / ExtraPrimary)
+        if (g_Enabled & 1)
+        {
+            int pri = SlotStatus[client][Primary];
+            int extraPri = SlotStatus[client][ExtraPrimary];
 
-        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
+            if (pri > 0 && extraPri > 0 && (weapon == pri || weapon == extraPri))
+            {
+                ExtraSlot1(client);
+                return Plugin_Continue;
+            }
+        }
+
+        // 2. 副武器槽 (Secondary / ExtraSecondary)
+        if (g_Enabled & 2)
+        {
+            int sec = SlotStatus[client][Secondary];
+            int extraSec = SlotStatus[client][ExtraSecondary];
+
+            if (sec > 0 && extraSec > 0 && (weapon == sec || weapon == extraSec))
+            {
+                ExtraSlot2(client);
+                return Plugin_Continue;
+            }
+        }
     }
 
-    ExtraSlot1(client);
-
-    return Plugin_Handled;
-}
-
-public Action Command_Slot2(int client, const char[] command, int args)
-{
-    if (!client) client = 1;
-
-    if (!ExtraEnabled[client])    // per-player 未启用 → 原版
-        return Plugin_Continue;
-
-    if (!IsValidClient(client, true))
-        return Plugin_Continue;
-
-    if (!(g_Enabled & 2))    // 副槽扩展未启用
-        return Plugin_Continue;
-
-    if (!SlotStatus[client][ExtraSecondary])
-        return Plugin_Continue;
-
-    if (SlotStatus[client][ExtraSecondary] == GetEntPropEnt(client, Prop_Data, "m_hActiveWeapon"))
-    {
-        int entity1 = SlotStatus[client][Secondary];
-        int entity2 = SlotStatus[client][ExtraSecondary];
-
-        SlotStatus[client][Secondary] = entity2;
-        SlotStatus[client][ExtraSecondary] = entity1;
-
-        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
-    }
-
-    ExtraSlot2(client);
-
-    return Plugin_Handled;
+    return Plugin_Continue;
 }
 
 void ExtraSlot1(int client)
 {
-    if (TimerTask[client] != INVALID_HANDLE)   // 连按用extra槽武器，并且extra和非extra交替位置
+    if (TimerTask[client] != INVALID_HANDLE)   // 连按用extra槽武器
     {
         CloseHandle(TimerTask[client]);
         TimerTask[client] = INVALID_HANDLE;
 
-        char WeaponName[30];
-        GetEdictClassname(SlotStatus[client][ExtraPrimary], WeaponName, sizeof(WeaponName));
-        FakeClientCommand(client, "use %s", WeaponName);
-
-        int entity1 = SlotStatus[client][Primary];
-        int entity2 = SlotStatus[client][ExtraPrimary];
-
-        SlotStatus[client][Primary] = entity2;
-        SlotStatus[client][ExtraPrimary] = entity1;
-
-        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
+        PerformPrimarySwap(client);
     }
     else
     {
@@ -98,17 +63,7 @@ void ExtraSlot2(int client)
         CloseHandle(TimerTask2[client]);
         TimerTask2[client] = INVALID_HANDLE;
 
-        char WeaponName[30];
-        GetEdictClassname(SlotStatus[client][ExtraSecondary], WeaponName, sizeof(WeaponName));
-        FakeClientCommand(client, "use %s", WeaponName);
-
-        int entity1 = SlotStatus[client][Secondary];
-        int entity2 = SlotStatus[client][ExtraSecondary];
-
-        SlotStatus[client][Secondary] = entity2;
-        SlotStatus[client][ExtraSecondary] = entity1;
-
-        SwapListPositions(client, entity1, entity2);    // 列表跟随记账
+        PerformSecondarySwap(client);
     }
     else
     {
@@ -117,47 +72,9 @@ void ExtraSlot2(int client)
 }
 
 //========================================================================================
-// 滚轮循环切换四把枪（invnext 滚轮下 / invprev 滚轮上）
-// 顺序：pri → extrapri → sec → extrasec，空槽跳过，刀/雷在两端被循环吞掉
+// sm_extraguns：切换插件功能 per-player 总开关（默认 0=关，1=启用全部功能）
 //========================================================================================
 
-public Action Command_WheelNext(int client, const char[] command, int args)
-{
-    if (!client) client = 1;
-
-    if (!ExtraEnabled[client])    // per-player 未启用 → 放行原版
-        return Plugin_Continue;
-
-    if (!IsValidClient(client, true))
-        return Plugin_Continue;
-
-    if (!g_Enabled)    // 插件全关（滚轮四把循环不区分主/副配置）
-        return Plugin_Continue;
-
-    WheelCycleTo(client, 1);
-
-    return Plugin_Handled;
-}
-
-public Action Command_WheelPrev(int client, const char[] command, int args)
-{
-    if (!client) client = 1;
-
-    if (!ExtraEnabled[client])    // per-player 未启用 → 放行原版
-        return Plugin_Continue;
-
-    if (!IsValidClient(client, true))
-        return Plugin_Continue;
-
-    if (!g_Enabled)    // 插件全关（滚轮四把循环不区分主/副配置）
-        return Plugin_Continue;
-
-    WheelCycleTo(client, -1);
-
-    return Plugin_Handled;
-}
-
-// sm_extraguns：切换插件功能 per-player 总开关（默认 0=关，1=启用全部功能）
 public Action Command_ExtraGuns(int client, int args)
 {
     if (!client) client = 1;
@@ -179,55 +96,14 @@ public Action Command_ExtraGuns(int client, int args)
 
     if (ExtraEnabled[client])
     {
-        RebuildSlotStatus(client);    // 开启前买的枪没记账，补重建，否则滚轮/买弹找不到目标
-        PrintToChat(client, "\x04[Extra Guns]\x03 插件功能已开启");
+        RebuildSlotStatus(client);
+        UpdateInventorySlots(client);
+        PrintToChat(client, "\x04[Extra Guns]\x01 武器多持已开启，\x03双击数字键 1 或 2 \x01可切换扩展槽位武器");
     }
     else
     {
-        PrintToChat(client, "\x04[Extra Guns]\x03 插件功能已关闭");
+        PrintToChat(client, "\x04[Extra Guns]\x01 武器多持已关闭");
     }
 
     return Plugin_Handled;
-}
-
-// dir = +1 滚轮下（下一把）/ -1 滚轮上（上一把）
-void WheelCycleTo(int client, int dir)
-{
-    CheckSlotStatus(client);
-
-    int active = GetEntPropEnt(client, Prop_Data, "m_hActiveWeapon");
-
-    // 当前武器在循环中的位置；不在四把中（刀/雷/空手）→ -1
-    int idx = -1;
-    for (int i = 0; i < 4; i++)
-    {
-        if (SlotStatus[client][g_WheelOrder[i]] == active)
-        {
-            idx = i;
-            break;
-        }
-    }
-
-    // 伪位置：循环内 = idx；循环外（刀/雷）滚轮下从第一把前开始、滚轮上从最后一把后开始
-    int pos = (idx == -1) ? (dir == 1 ? -1 : 4) : idx;
-
-    int target = 0;
-    for (int step = 1; step <= 4; step++)
-    {
-        int i = pos + dir * step;
-        while (i < 0) i += 4;
-        while (i >= 4) i -= 4;
-
-        target = SlotStatus[client][g_WheelOrder[i]];
-        if (target != 0)
-            break;
-    }
-
-    // 全空（不该发生）或只有当前这一把 → 吞掉，阻止原版切到刀/雷
-    if (target == 0 || target == active)
-        return;
-
-    char WeaponName[30];
-    GetEdictClassname(target, WeaponName, sizeof(WeaponName));
-    FakeClientCommand(client, "use %s", WeaponName);
 }

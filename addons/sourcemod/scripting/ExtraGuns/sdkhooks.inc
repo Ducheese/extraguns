@@ -6,6 +6,17 @@ public void Event_PlayerDeath(Handle event, const char[] menu, bool dontBroadcas
 {
     int client = GetClientOfUserId(GetEventInt(event, "userid"));
 
+    if (TimerTask[client] != INVALID_HANDLE)
+    {
+        KillTimer(TimerTask[client]);
+        TimerTask[client] = INVALID_HANDLE;
+    }
+    if (TimerTask2[client] != INVALID_HANDLE)
+    {
+        KillTimer(TimerTask2[client]);
+        TimerTask2[client] = INVALID_HANDLE;
+    }
+
     SlotStatus[client][Primary] = 0;
     SlotStatus[client][Secondary] = 0;
     SlotStatus[client][ExtraPrimary] = 0;
@@ -200,6 +211,8 @@ public Action OnWeaponDrop(int client, int weapon)         // 在丢武器的时
         SlotStatus[client][Secondary] = SlotStatus[client][ExtraSecondary];
         SlotStatus[client][ExtraSecondary] = 0;
     }
+
+    UpdateInventorySlots(client);
 
     return Plugin_Continue;
 }

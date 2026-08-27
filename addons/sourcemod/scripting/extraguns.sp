@@ -30,6 +30,15 @@ public Plugin myinfo =
     url = "https://forums.alliedmods.net/showthread.php?t=134345"
 }
 
+public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
+{
+    CreateNative("ExtraGuns_GetWeapon", Native_GetWeapon);
+    CreateNative("ExtraGuns_SwapPrimary", Native_SwapPrimary);
+    CreateNative("ExtraGuns_SwapSecondary", Native_SwapSecondary);
+    RegPluginLibrary("extraguns");
+    return APLRes_Success;
+}
+
 public void OnPluginStart()
 {
     CreateConVar("sm_extraguns_version", PLUGIN_VERSION, "Extra Guns version", FCVAR_PROTECTED);
@@ -44,18 +53,14 @@ public void OnPluginStart()
 
     HookEvent("player_death", Event_PlayerDeath);
 
-    AddCommandListener(Command_Slot1, "slot1");
-    AddCommandListener(Command_Slot2, "slot2");
-
-    AddCommandListener(Command_WheelNext, "invnext");
-    AddCommandListener(Command_WheelPrev, "invprev");
-
     AddCommandListener(Command_BuyAmmo1, "buyammo1");
     AddCommandListener(Command_BuyAmmo2, "buyammo2");
 
     SetGunSlotTrie();
     PrepAmmoFixDetour();
     PrepAmmoSDKCalls();
+
+    g_hFwdSlotsChanged = new GlobalForward("ExtraGuns_OnSlotsChanged", ET_Ignore, Param_Cell);
 }
 
 public void OnPluginEnd()
@@ -63,6 +68,44 @@ public void OnPluginEnd()
     CloseGunSlotTrie();
     DisableAmmoFixDetour();
     CloseAmmoSDKCalls();
+}
+
+//========================================================================================
+// NATIVES
+//========================================================================================
+
+public int Native_GetWeapon(Handle plugin, int numParams)
+{
+    int client = GetNativeCell(1);
+    if (!IsValidClient(client, false))
+        return 0;
+
+    int slot = GetNativeCell(2);
+    if (slot < 0 || slot >= 4)
+        return 0;
+
+    int w = SlotStatus[client][slot];
+    return (w > 0 && IsValidEntity(w)) ? w : 0;
+}
+
+public int Native_SwapPrimary(Handle plugin, int numParams)
+{
+    int client = GetNativeCell(1);
+    if (!IsValidClient(client, true))
+        return 0;
+
+    PerformPrimarySwap(client);
+    return 0;
+}
+
+public int Native_SwapSecondary(Handle plugin, int numParams)
+{
+    int client = GetNativeCell(1);
+    if (!IsValidClient(client, true))
+        return 0;
+
+    PerformSecondarySwap(client);
+    return 0;
 }
 
 public void CvarChange(ConVar cvar, const char[] oldValue, const char[] newValue)
